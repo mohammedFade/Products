@@ -5,18 +5,19 @@
   const DB_VERSION = 1;
   const SETTINGS_KEY = "main";
   const DEMO_DATA_KEY = "demo-data-v1";
+  const DEMO_IMAGES_KEY = "demo-images-v1";
   const DEFAULT_RATE = 3620;
   const DEMO_PRODUCTS = [
-    { id: "demo-inverter-go-green-4kw-24v", name: "Go Green 4kW 24V", type: "إنفرترات", price: 545 },
-    { id: "demo-inverter-go-green-6-5kw-48v", name: "Go Green 6.5 Pro kW 48V", type: "إنفرترات", price: 895 },
-    { id: "demo-inverter-felicity-6kw-48v", name: "Felicity 6kW 48V", type: "إنفرترات", price: 1345 },
-    { id: "demo-inverter-felicity-12kw-48v", name: "Felicity 12kW 48V", type: "إنفرترات", price: 2470 },
-    { id: "demo-battery-go-green-5kw-24v", name: "Go Green 5kW 24V", type: "بطاريات", price: 2150 },
-    { id: "demo-battery-go-green-10kw-48v", name: "Go Green 10kW 48V", type: "بطاريات", price: 3730 },
-    { id: "demo-battery-go-green-16kw-48v", name: "Go Green 16kW 48V", type: "بطاريات", price: 4550 },
-    { id: "demo-battery-felicity-5kw-48v", name: "Felicity 5kW 48V", type: "بطاريات", price: 2385 },
-    { id: "demo-battery-felicity-10kw-48v", name: "Felicity 10kW 48V", type: "بطاريات", price: 4155 },
-    { id: "demo-battery-felicity-15kw-48v", name: "Felicity 15kW 48V", type: "بطاريات", price: 5110 }
+    { id: "demo-inverter-go-green-4kw-24v", name: "Go Green 4kW 24V", type: "إنفرترات", price: 545, image: "https://gogreen-solarsolutions.com/wp-content/uploads/2025/08/invc2.png" },
+    { id: "demo-inverter-go-green-6-5kw-48v", name: "Go Green 6.5 Pro kW 48V", type: "إنفرترات", price: 895, image: "https://gogreen-solarsolutions.com/wp-content/uploads/2025/08/6000W-pro-car.png" },
+    { id: "demo-inverter-felicity-6kw-48v", name: "Felicity 6kW 48V", type: "إنفرترات", price: 1345, image: "https://www.felicitysolar.com.au/wp-content/uploads/2025/08/IVEM6048-II-3-1.png" },
+    { id: "demo-inverter-felicity-12kw-48v", name: "Felicity 12kW 48V", type: "إنفرترات", price: 2470, image: "https://images.squarespace-cdn.com/content/v1/68ff7201d230b34af18709ed/a974b152-bbf9-4381-9909-44a2ba8d850e/IVEM12048-II.488.png?format=1500w" },
+    { id: "demo-battery-go-green-5kw-24v", name: "Go Green 5kW 24V", type: "بطاريات", price: 2150, image: "https://gogreen-solarsolutions.com/wp-content/uploads/2025/08/Untitled-design-3-2.png" },
+    { id: "demo-battery-go-green-10kw-48v", name: "Go Green 10kW 48V", type: "بطاريات", price: 3730, image: "https://gogreen-solarsolutions.com/wp-content/uploads/2025/08/Untitled-design-4-3.png" },
+    { id: "demo-battery-go-green-16kw-48v", name: "Go Green 16kW 48V", type: "بطاريات", price: 4550, image: "https://gogreen-solarsolutions.com/wp-content/uploads/2026/09/Screenshot-2026-09-15-123910.png" },
+    { id: "demo-battery-felicity-5kw-48v", name: "Felicity 5kW 48V", type: "بطاريات", price: 2385, image: "https://www.felicitysolar.com/wp-content/uploads/2025/05/LPBF48100-A.424.png" },
+    { id: "demo-battery-felicity-10kw-48v", name: "Felicity 10kW 48V", type: "بطاريات", price: 4155, image: "https://www.felicitysolar.com/wp-content/uploads/2025/05/LPBF48200.443.png" },
+    { id: "demo-battery-felicity-15kw-48v", name: "Felicity 15kW 48V", type: "بطاريات", price: 5110, image: "https://www.felicitysolar.com/wp-content/uploads/2025/05/LPBF48300-II.266.png" }
   ];
   const screens = ["prices", "products", "settings"];
   const priceSorts = new Map();
@@ -57,15 +58,34 @@
     const productRequest = tx.objectStore("products").getAll();
     const settingsRequest = tx.objectStore("settings").get(SETTINGS_KEY);
     const seedRequest = tx.objectStore("settings").get(DEMO_DATA_KEY);
-    const [savedProducts, savedSettings, seedMarker] = await Promise.all([
+    const demoImagesRequest = tx.objectStore("settings").get(DEMO_IMAGES_KEY);
+    const [savedProducts, savedSettings, seedMarker, demoImagesMarker] = await Promise.all([
       makeRequest(productRequest),
       makeRequest(settingsRequest),
-      makeRequest(seedRequest)
+      makeRequest(seedRequest),
+      makeRequest(demoImagesRequest)
     ]);
     products = savedProducts;
     settings = savedSettings || { exchangeRate: DEFAULT_RATE, exchangeUpdatedAt: 0 };
     if (seedMarker) {
       if (!savedSettings) await saveSettings(settings);
+      if (!demoImagesMarker) {
+        const demoImages = new Map(DEMO_PRODUCTS.map((product) => [product.id, product.image]));
+        const updatedProducts = [];
+        products = products.map((product) => {
+          const demoImage = demoImages.get(product.id);
+          if (demoImage && !product.image) {
+            const updatedProduct = { ...product, image: demoImage };
+            updatedProducts.push(updatedProduct);
+            return updatedProduct;
+          }
+          return product;
+        });
+        const imageTx = database.transaction(["products", "settings"], "readwrite");
+        for (const product of updatedProducts) imageTx.objectStore("products").put(product);
+        imageTx.objectStore("settings").put({ key: DEMO_IMAGES_KEY, initializedAt: Date.now() });
+        await transactionDone(imageTx);
+      }
       return;
     }
 
@@ -75,7 +95,7 @@
     const now = Date.now();
     const demoProducts = DEMO_PRODUCTS
       .filter((product) => !existingProducts.has(`${product.type}\u0000${product.name.toLocaleLowerCase()}`))
-      .map((product) => ({ ...product, image: "", updatedAt: now }));
+      .map((product) => ({ ...product, updatedAt: now }));
     const seedTx = database.transaction(["products", "settings"], "readwrite");
     const productStore = seedTx.objectStore("products");
     const settingsStore = seedTx.objectStore("settings");
@@ -83,6 +103,7 @@
     settings = { exchangeRate: DEFAULT_RATE, exchangeUpdatedAt: now, key: SETTINGS_KEY };
     settingsStore.put(settings);
     settingsStore.put({ key: DEMO_DATA_KEY, initializedAt: now });
+    settingsStore.put({ key: DEMO_IMAGES_KEY, initializedAt: now });
     await transactionDone(seedTx);
     products = [...products, ...demoProducts];
   }
@@ -373,6 +394,9 @@
     const form = byId("product-form");
     form.reset();
     imageData = product ? product.image || "" : "";
+    byId("product-image-url").value = product && product.image && !product.image.startsWith("data:")
+      ? product.image
+      : "";
     byId("product-id").value = product ? product.id : "";
     byId("product-name").value = product ? product.name : "";
     byId("product-type").value = product ? product.type : "";
@@ -387,6 +411,15 @@
     wrap.hidden = !imageData;
     if (imageData) byId("image-preview").src = imageData;
     else byId("image-preview").removeAttribute("src");
+  }
+
+  function normalizeImageUrl(value) {
+    try {
+      const url = new URL(value);
+      return url.protocol === "http:" || url.protocol === "https:" ? url.href : "";
+    } catch {
+      return "";
+    }
   }
 
   async function compressImage(file) {
@@ -422,9 +455,15 @@
       showToast("أدخل اسم المنتج ونوعه وسعراً أكبر من صفر.");
       return;
     }
+    const imageUrl = byId("product-image-url").value.trim();
+    const image = imageUrl ? normalizeImageUrl(imageUrl) : imageData;
+    if (imageUrl && !image) {
+      showToast("أدخل رابط صورة صحيحاً يبدأ بـ https:// أو http://.");
+      return;
+    }
     const id = byId("product-id").value || (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
     const previous = products.find((product) => product.id === id);
-    const product = { id, name, type, price, image: imageData, updatedAt: Date.now() };
+    const product = { id, name, type, price, image, updatedAt: Date.now() };
     try {
       await saveProduct(product);
       products = [...products.filter((item) => item.id !== id), product];
@@ -660,6 +699,12 @@
     byId("gallery-button").addEventListener("click", () => byId("gallery-input").click());
     byId("remove-image-button").addEventListener("click", () => {
       imageData = "";
+      byId("product-image-url").value = "";
+      updateImagePreview();
+    });
+    byId("product-image-url").addEventListener("input", (event) => {
+      const value = event.target.value.trim();
+      imageData = value ? normalizeImageUrl(value) || imageData : "";
       updateImagePreview();
     });
     for (const inputId of ["camera-input", "gallery-input"]) {
@@ -668,6 +713,7 @@
         if (!file) return;
         try {
           imageData = await compressImage(file);
+          byId("product-image-url").value = "";
           updateImagePreview();
         } catch (error) {
           showToast(error.message);
